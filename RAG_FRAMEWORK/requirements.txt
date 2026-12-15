@@ -1,0 +1,16 @@
+pymupdf4llm
+langchain-core
+langchain-text-splitters
+langchain-huggingface
+langchain-chroma
+langchain-ollama
+sentence-transformers
+chromadb
+pycountry
+rapidfuzz
+pandas
+openpyxl
+pydantic
+requests
+torch
+transformers
