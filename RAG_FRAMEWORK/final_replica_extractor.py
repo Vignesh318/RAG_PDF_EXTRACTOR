@@ -66,7 +66,7 @@ def process_pdf(pdf_path, all_evidence):
     full_text_pages = []
 
     for page_info in pages_data:
-        pno = page_info.get("metadata", {}).get("page", 1)
+        pno = page_info.get("metadata", {}).get("page", 0) + 1
         page_text = page_info.get("text", "")
         full_text_pages.append((pno, page_text))
         for piece in splitter.split_text(page_text):
