@@ -129,34 +129,73 @@ def process_pdf(pdf_path, all_evidence):
 
 def main():
     files = glob.glob(os.path.join(pdf_folder, "*.pdf"))
+
+    # 1. Safely load existing data if file exists
     all_data = []
     all_evidence = []
     existing_pdfs = set()
+
     if os.path.exists(output_path):
         try:
-            df = pd.read_excel(output_path)
-            if 'Source_PDF' in df.columns:
-                existing_pdfs = set(df['Source_PDF'].dropna().astype(str).tolist())
-                all_data = df.to_dict('records')
-        except: pass
+            existing_df = pd.read_excel(output_path)
+            if not existing_df.empty:
+                # Find the column that holds PDF names (handling variations)
+                pdf_col = 'Source_PDF' if 'Source_PDF' in existing_df.columns else existing_df.columns[0]
+                existing_pdfs = set(existing_df[pdf_col].dropna().astype(str).tolist())
+                all_data = existing_df.to_dict('records')
+        except Exception as e:
+            print(f"Warning: Could not read existing Excel file ({e}). Starting fresh.")
+
     if os.path.exists(evidence_path):
         try:
-            all_evidence = pd.read_csv(evidence_path).to_dict('records')
-        except: pass
+            existing_ev = pd.read_csv(evidence_path)
+            if not existing_ev.empty:
+                all_evidence = existing_ev.to_dict('records')
+        except Exception as e:
+            pass
 
+    # 2. Process only new files
+    new_extracted = False
     for f in files:
         fname = os.path.basename(f)
-        if fname in existing_pdfs: continue
-        try:
-            all_data.append(process_pdf(f, all_evidence))
-        except Exception as e: print(f"Error {f}: {e}")
+        if fname in existing_pdfs:
+            print(f"Skipping already processed PDF: {fname}")
+            continue
 
+        try:
+            row = process_pdf(f, all_evidence)
+            if row:
+                all_data.append(row)
+                new_extracted = True
+        except Exception as e:
+            print(f"Error processing {f}: {e}")
+
+    # 3. Save combined output only if new files were processed or to ensure integrity
     if all_data:
         df = pd.DataFrame(all_data)
+
+        # Deduplicate records by PDF name to prevent duplicates
+        pdf_col = 'Source_PDF' if 'Source_PDF' in df.columns else df.columns[0]
+        df = df.drop_duplicates(subset=[pdf_col], keep='first')
+
+        # Ensure all COLUMNS exist
         for col in COLUMNS:
-            if col not in df.columns: df[col] = None
-        df[['Source_PDF'] + COLUMNS].to_excel(output_path, index=False)
-        pd.DataFrame(all_evidence).to_csv(evidence_path, index=False)
+            if col not in df.columns:
+                df[col] = "not specified"
+
+        # Format columns cleanly
+        cols_to_save = ['Source_PDF'] + [c for c in COLUMNS if c != 'Source_PDF']
+        df[cols_to_save].to_excel(output_path, index=False)
+
+        if all_evidence:
+            ev_df = pd.DataFrame(all_evidence)
+            ev_df = ev_df.drop_duplicates(subset=['pdf', 'column'], keep='first')
+            ev_df.to_csv(evidence_path, index=False)
+
+        if new_extracted:
+            print(f"Successfully appended new data! Output saved to: {output_path}")
+        else:
+            print("All PDFs were already in the output file. No new extractions added.")
 
 if __name__ == "__main__":
     main()
